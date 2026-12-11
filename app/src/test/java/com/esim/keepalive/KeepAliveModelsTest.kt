@@ -56,10 +56,10 @@ class KeepAliveModelsTest {
 
     @Test
     fun `traffic budget calculator subtracts handshake and protocol overhead`() {
-        assertEquals(1L, TrafficBudgetCalculator.estimateBodyBytesForTotalTraffic(2 * 1024L))
+        assertEquals(1L, TrafficBudgetCalculator.estimateBodyBytesForTotalTraffic(4 * 1024L))
         val tenKbBody = TrafficBudgetCalculator.estimateBodyBytesForTotalTraffic(10 * 1024L)
-        assertTrue(tenKbBody in 7000L..8000L)
+        assertTrue(tenKbBody in 5000L..6000L)
         val hundredKbBody = TrafficBudgetCalculator.estimateBodyBytesForTotalTraffic(100 * 1024L)
-        assertTrue(hundredKbBody in 95_000L..100_000L)
+        assertTrue(hundredKbBody in 92_000L..95_000L)
     }
 }

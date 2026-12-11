@@ -48,7 +48,7 @@ data class RepoConfig(
     }
 
     companion object {
-        const val DEFAULT_OWNER_REPO = "YOUR_GITHUB_USER/esim-keepalive"
+        const val DEFAULT_OWNER_REPO = "FirmPluvia/esim-keepalive"
         const val DEFAULT_BRANCH = "main"
         const val DEFAULT_RAW_BASE_URL = "https://raw.githubusercontent.com"
     }
@@ -101,8 +101,8 @@ object TrafficFormatter {
 }
 
 object TrafficBudgetCalculator {
-    private const val MIN_OVERHEAD_BYTES = 2500L
-    private const val PROTOCOL_EFFICIENCY = 0.985
+    private const val MIN_OVERHEAD_BYTES = 4500L
+    private const val PROTOCOL_EFFICIENCY = 0.955
 
     fun estimateBodyBytesForTotalTraffic(targetTotalBytes: Long): Long {
         if (targetTotalBytes <= MIN_OVERHEAD_BYTES + 500L) {
