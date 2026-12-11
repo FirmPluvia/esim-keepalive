@@ -133,7 +133,9 @@ fun MainScreen(viewModel: KeepAliveViewModel) {
             item {
                 ForceCellularCard(
                     forceCellular = state.forceCellular,
-                    onToggle = viewModel::setForceCellular
+                    onToggleCellular = viewModel::setForceCellular,
+                    preciseMode = state.preciseMode,
+                    onTogglePrecise = viewModel::setPreciseMode
                 )
             }
 
@@ -453,34 +455,59 @@ private fun TierSelectorCard(
 @Composable
 private fun ForceCellularCard(
     forceCellular: Boolean,
-    onToggle: (Boolean) -> Unit
+    onToggleCellular: (Boolean) -> Unit,
+    preciseMode: Boolean,
+    onTogglePrecise: (Boolean) -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.surfaceVariant)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "强制使用蜂窝移动数据",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "即使连着 Wi-Fi，也绑定蜂窝网卡发送请求，确保消耗 eSIM 流量",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "强制使用蜂窝移动数据",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "即使连着 Wi-Fi，也绑定蜂窝网卡发送请求，确保消耗 eSIM 流量",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(checked = forceCellular, onCheckedChange = onToggleCellular)
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Switch(checked = forceCellular, onCheckedChange = onToggle)
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "精准控流模式 (按实测总流量)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "自动扣除 TLS/TCP 协议开销并实时监测 UID 流量，使实测消耗更接近目标 KB（单次 HTTPS 下限约 8-9 KB）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Switch(checked = preciseMode, onCheckedChange = onTogglePrecise)
+            }
         }
     }
 }

@@ -5,6 +5,7 @@ import android.net.TrafficStats
 import android.os.Process
 import com.esim.keepalive.data.NetworkType
 import com.esim.keepalive.data.RepoConfig
+import com.esim.keepalive.data.TrafficBudgetCalculator
 import com.esim.keepalive.data.TrafficTier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,6 +31,7 @@ class GitHubPayloadDownloader(
         config: RepoConfig,
         targetKb: Int,
         forceCellular: Boolean,
+        preciseMode: Boolean,
         onProgress: (downloadedBytes: Long, totalTargetBytes: Long) -> Unit
     ): DownloadResult = withContext(Dispatchers.IO) {
         if (!config.isValid()) {
@@ -47,7 +49,7 @@ class GitHubPayloadDownloader(
         val uid = Process.myUid()
         val startRx = safeUidRxBytes(uid)
         val startTx = safeUidTxBytes(uid)
-        val targetBytes = targetKb.toLong() * 1024L
+        val targetTotalBytes = targetKb.toLong() * 1024L
 
         try {
             val (downloadedBytes, usedNetwork) = if (forceCellular) {
@@ -55,7 +57,11 @@ class GitHubPayloadDownloader(
                     val bytes = executeDownload(
                         config = config,
                         targetKb = targetKb,
-                        targetBytes = targetBytes,
+                        targetTotalBytes = targetTotalBytes,
+                        preciseMode = preciseMode,
+                        uid = uid,
+                        startRx = startRx,
+                        startTx = startTx,
                         network = cellularNetwork,
                         onProgress = onProgress
                     )
@@ -69,7 +75,11 @@ class GitHubPayloadDownloader(
                 val bytes = executeDownload(
                     config = config,
                     targetKb = targetKb,
-                    targetBytes = targetBytes,
+                    targetTotalBytes = targetTotalBytes,
+                    preciseMode = preciseMode,
+                    uid = uid,
+                    startRx = startRx,
+                    startTx = startTx,
                     network = null,
                     onProgress = onProgress
                 )
@@ -81,6 +91,7 @@ class GitHubPayloadDownloader(
             val deltaRx = if (startRx >= 0 && endRx >= startRx) endRx - startRx else downloadedBytes
             val deltaTx = if (startTx >= 0 && endTx >= startTx) endTx - startTx else 0L
 
+            val modeLabel = if (preciseMode) "精准控流" else "文件大小"
             DownloadResult(
                 success = true,
                 targetKb = targetKb,
@@ -88,7 +99,7 @@ class GitHubPayloadDownloader(
                 actualRxBytes = deltaRx,
                 actualTxBytes = deltaTx,
                 networkType = usedNetwork,
-                message = "保号流量消耗完成 (${usedNetwork.displayName})"
+                message = "保号流量消耗完成 (${usedNetwork.displayName} · $modeLabel)"
             )
         } catch (e: Exception) {
             val endRx = safeUidRxBytes(uid)
@@ -111,33 +122,74 @@ class GitHubPayloadDownloader(
     private fun executeDownload(
         config: RepoConfig,
         targetKb: Int,
-        targetBytes: Long,
+        targetTotalBytes: Long,
+        preciseMode: Boolean,
+        uid: Int,
+        startRx: Long,
+        startTx: Long,
         network: Network?,
         onProgress: (Long, Long) -> Unit
     ): Long {
-        val preset = TrafficTier.findPreset(targetKb)
-        if (preset != null) {
-            val url = config.buildRawUrl(preset.fileName, System.currentTimeMillis())
-            return downloadSingleRequest(url, targetBytes, useRange = false, network = network) { chunkTotal ->
-                onProgress(chunkTotal, targetBytes)
+        if (!preciseMode) {
+            val preset = TrafficTier.findPreset(targetKb)
+            if (preset != null) {
+                val url = config.buildRawUrl(preset.fileName, System.currentTimeMillis())
+                return downloadSingleRequest(
+                    urlString = url,
+                    maxBytesToRead = targetTotalBytes,
+                    useRange = false,
+                    network = network,
+                    trafficBudgetCheck = null
+                ) { chunkTotal ->
+                    onProgress(chunkTotal, targetTotalBytes)
+                }
             }
         }
 
-        // Custom KB: fetch from 1024kb.bin in chunks up to 1 MB per request
-        var remaining = targetBytes
+        val bodyBytesTarget = if (preciseMode) {
+            TrafficBudgetCalculator.estimateBodyBytesForTotalTraffic(targetTotalBytes)
+        } else {
+            targetTotalBytes
+        }
+
+        val trafficBudgetCheck: (() -> Boolean)? = if (preciseMode && startRx >= 0 && startTx >= 0) {
+            {
+                val curRx = safeUidRxBytes(uid)
+                val curTx = safeUidTxBytes(uid)
+                val used = (if (curRx >= startRx) curRx - startRx else 0L) +
+                    (if (curTx >= startTx) curTx - startTx else 0L)
+                // Stop slightly before targetTotalBytes to leave ~1 KB margin for TCP close
+                used >= (targetTotalBytes - 1024L).coerceAtLeast(0L)
+            }
+        } else {
+            null
+        }
+
+        var remaining = bodyBytesTarget
         var totalDownloaded = 0L
         val maxChunk = 1024L * 1024L
 
         while (remaining > 0L) {
+            if (trafficBudgetCheck?.invoke() == true) break
+
             val toFetch = minOf(remaining, maxChunk)
             val url = config.buildRawUrl("payloads/1024kb.bin", System.currentTimeMillis() + totalDownloaded)
             val fetched = downloadSingleRequest(
                 urlString = url,
                 maxBytesToRead = toFetch,
                 useRange = toFetch < maxChunk,
-                network = network
+                network = network,
+                trafficBudgetCheck = trafficBudgetCheck
             ) { currentChunkRead ->
-                onProgress(totalDownloaded + currentChunkRead, targetBytes)
+                val reportedProgress = if (preciseMode && startRx >= 0 && startTx >= 0) {
+                    val curRx = safeUidRxBytes(uid)
+                    val curTx = safeUidTxBytes(uid)
+                    (if (curRx >= startRx) curRx - startRx else 0L) +
+                        (if (curTx >= startTx) curTx - startTx else 0L)
+                } else {
+                    totalDownloaded + currentChunkRead
+                }
+                onProgress(reportedProgress, targetTotalBytes)
             }
             if (fetched <= 0L) break
             totalDownloaded += fetched
@@ -151,6 +203,7 @@ class GitHubPayloadDownloader(
         maxBytesToRead: Long,
         useRange: Boolean,
         network: Network?,
+        trafficBudgetCheck: (() -> Boolean)?,
         onChunkProgress: (Long) -> Unit
     ): Long {
         val url = URL(urlString)
@@ -180,10 +233,13 @@ class GitHubPayloadDownloader(
                 throw IOException("HTTP $code: 请检查 GitHub 仓库与 payloads 文件是否存在")
             }
 
-            val buffer = ByteArray(8192)
+            val buffer = ByteArray(2048)
             var readTotal = 0L
             conn.inputStream.use { input ->
                 while (readTotal < maxBytesToRead) {
+                    if (trafficBudgetCheck?.invoke() == true && readTotal > 0L) {
+                        break
+                    }
                     val maxRead = minOf(buffer.size.toLong(), maxBytesToRead - readTotal).toInt()
                     val count = input.read(buffer, 0, maxRead)
                     if (count == -1) break

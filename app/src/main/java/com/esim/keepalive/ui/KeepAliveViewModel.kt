@@ -21,6 +21,7 @@ data class KeepAliveUiState(
     val customKbInput: String = "",
     val isCustomMode: Boolean = false,
     val forceCellular: Boolean = true,
+    val preciseMode: Boolean = true,
     val repoConfig: RepoConfig = RepoConfig(),
     val currentNetwork: NetworkType = NetworkType.NONE,
     val summary: TrafficSummary = TrafficSummary(),
@@ -54,6 +55,7 @@ class KeepAliveViewModel(application: Application) : AndroidViewModel(applicatio
                 isCustomMode = !isPreset,
                 customKbInput = if (!isPreset) savedKb.toString() else it.customKbInput,
                 forceCellular = repository.isForceCellular(),
+                preciseMode = repository.isPreciseTrafficMode(),
                 repoConfig = repository.loadRepoConfig(),
                 currentNetwork = cellularHelper.getCurrentNetworkType(),
                 summary = repository.getSummary(),
@@ -101,6 +103,11 @@ class KeepAliveViewModel(application: Application) : AndroidViewModel(applicatio
     fun setForceCellular(force: Boolean) {
         repository.setForceCellular(force)
         _uiState.update { it.copy(forceCellular = force) }
+    }
+
+    fun setPreciseMode(enabled: Boolean) {
+        repository.setPreciseTrafficMode(enabled)
+        _uiState.update { it.copy(preciseMode = enabled) }
     }
 
     fun updateRepoConfig(ownerRepo: String, branch: String, baseUrl: String) {
@@ -154,7 +161,8 @@ class KeepAliveViewModel(application: Application) : AndroidViewModel(applicatio
             val result = downloader.download(
                 config = state.repoConfig,
                 targetKb = targetKb,
-                forceCellular = state.forceCellular
+                forceCellular = state.forceCellular,
+                preciseMode = state.preciseMode
             ) { downloaded, _ ->
                 _uiState.update { it.copy(progressBytes = downloaded) }
             }

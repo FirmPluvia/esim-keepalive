@@ -1,6 +1,7 @@
 package com.esim.keepalive
 
 import com.esim.keepalive.data.RepoConfig
+import com.esim.keepalive.data.TrafficBudgetCalculator
 import com.esim.keepalive.data.TrafficFormatter
 import com.esim.keepalive.data.TrafficTier
 import org.junit.Assert.assertEquals
@@ -51,5 +52,14 @@ class KeepAliveModelsTest {
         assertEquals("512 B", TrafficFormatter.formatBytes(512))
         assertEquals("10.00 KB", TrafficFormatter.formatBytes(10 * 1024L))
         assertEquals("1.50 MB", TrafficFormatter.formatBytes(1536 * 1024L))
+    }
+
+    @Test
+    fun `traffic budget calculator subtracts handshake and protocol overhead`() {
+        assertEquals(1L, TrafficBudgetCalculator.estimateBodyBytesForTotalTraffic(5 * 1024L))
+        val tenKbBody = TrafficBudgetCalculator.estimateBodyBytesForTotalTraffic(10 * 1024L)
+        assertTrue(tenKbBody in 1500L..3000L)
+        val hundredKbBody = TrafficBudgetCalculator.estimateBodyBytesForTotalTraffic(100 * 1024L)
+        assertTrue(hundredKbBody in 85_000L..90_000L)
     }
 }

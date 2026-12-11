@@ -99,3 +99,17 @@ object TrafficFormatter {
         }
     }
 }
+
+object TrafficBudgetCalculator {
+    private const val HANDSHAKE_OVERHEAD_BYTES = 8000L
+    private const val PROTOCOL_EFFICIENCY = 0.93
+
+    fun estimateBodyBytesForTotalTraffic(targetTotalBytes: Long): Long {
+        if (targetTotalBytes <= HANDSHAKE_OVERHEAD_BYTES + 500L) {
+            return 1L
+        }
+        return ((targetTotalBytes - HANDSHAKE_OVERHEAD_BYTES) * PROTOCOL_EFFICIENCY)
+            .toLong()
+            .coerceAtLeast(1L)
+    }
+}

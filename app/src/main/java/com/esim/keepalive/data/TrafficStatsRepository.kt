@@ -43,6 +43,12 @@ class TrafficStatsRepository(context: Context) {
         prefs.edit().putBoolean(KEY_FORCE_CELLULAR, force).apply()
     }
 
+    fun isPreciseTrafficMode(): Boolean = prefs.getBoolean(KEY_PRECISE_TRAFFIC_MODE, true)
+
+    fun setPreciseTrafficMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PRECISE_TRAFFIC_MODE, enabled).apply()
+    }
+
     fun getSelectedTierKb(): Int = prefs.getInt(KEY_SELECTED_TIER_KB, 100)
 
     fun setSelectedTierKb(kb: Int) {
@@ -171,6 +177,7 @@ class TrafficStatsRepository(context: Context) {
         private const val KEY_BRANCH = "repo_branch"
         private const val KEY_BASE_URL = "raw_base_url"
         private const val KEY_FORCE_CELLULAR = "force_cellular"
+        private const val KEY_PRECISE_TRAFFIC_MODE = "precise_traffic_mode"
         private const val KEY_SELECTED_TIER_KB = "selected_tier_kb"
 
         private const val KEY_TOTAL_RX_BYTES = "total_rx_bytes"
