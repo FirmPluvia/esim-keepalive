@@ -158,8 +158,8 @@ class GitHubPayloadDownloader(
                 val curTx = safeUidTxBytes(uid)
                 val used = (if (curRx >= startRx) curRx - startRx else 0L) +
                     (if (curTx >= startTx) curTx - startTx else 0L)
-                // Stop slightly before targetTotalBytes to leave ~1 KB margin for TCP close
-                used >= (targetTotalBytes - 1024L).coerceAtLeast(0L)
+                // Stop slightly before targetTotalBytes to leave ~512 B margin for TCP close
+                used >= (targetTotalBytes - 512L).coerceAtLeast(0L)
             }
         } else {
             null
@@ -233,7 +233,7 @@ class GitHubPayloadDownloader(
                 throw IOException("HTTP $code: 请检查 GitHub 仓库与 payloads 文件是否存在")
             }
 
-            val buffer = ByteArray(2048)
+            val buffer = ByteArray(1024)
             var readTotal = 0L
             conn.inputStream.use { input ->
                 while (readTotal < maxBytesToRead) {
