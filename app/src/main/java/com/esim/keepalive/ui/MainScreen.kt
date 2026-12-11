@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.CheckCircle
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SimCard
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -56,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.esim.keepalive.data.AdvancedConfig
 import com.esim.keepalive.data.KeepAliveRecord
 import com.esim.keepalive.data.NetworkType
 import com.esim.keepalive.data.RepoConfig
@@ -70,6 +74,7 @@ import java.util.Locale
 fun MainScreen(viewModel: KeepAliveViewModel) {
     val state by viewModel.uiState.collectAsState()
     var showRepoDialog by remember { mutableStateOf(false) }
+    var showAdvancedDialog by remember { mutableStateOf(false) }
     var showResetDialog by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -89,6 +94,9 @@ fun MainScreen(viewModel: KeepAliveViewModel) {
                 actions = {
                     IconButton(onClick = { viewModel.refreshNetwork() }) {
                         Icon(Icons.Default.Refresh, contentDescription = "刷新网络状态")
+                    }
+                    IconButton(onClick = { showAdvancedDialog = true }) {
+                        Icon(Icons.Default.Tune, contentDescription = "高级设置")
                     }
                     IconButton(onClick = { showRepoDialog = true }) {
                         Icon(Icons.Default.Settings, contentDescription = "GitHub 仓库设置")
@@ -135,7 +143,9 @@ fun MainScreen(viewModel: KeepAliveViewModel) {
                     forceCellular = state.forceCellular,
                     onToggleCellular = viewModel::setForceCellular,
                     preciseMode = state.preciseMode,
-                    onTogglePrecise = viewModel::setPreciseMode
+                    onTogglePrecise = viewModel::setPreciseMode,
+                    advancedConfig = state.advancedConfig,
+                    onOpenAdvanced = { showAdvancedDialog = true }
                 )
             }
 
@@ -173,6 +183,17 @@ fun MainScreen(viewModel: KeepAliveViewModel) {
             onSave = { ownerRepo, branch, baseUrl ->
                 viewModel.updateRepoConfig(ownerRepo, branch, baseUrl)
                 showRepoDialog = false
+            }
+        )
+    }
+
+    if (showAdvancedDialog) {
+        AdvancedSettingsDialog(
+            initialConfig = state.advancedConfig,
+            onDismiss = { showAdvancedDialog = false },
+            onSave = { newConfig ->
+                viewModel.updateAdvancedConfig(newConfig)
+                showAdvancedDialog = false
             }
         )
     }
@@ -457,7 +478,9 @@ private fun ForceCellularCard(
     forceCellular: Boolean,
     onToggleCellular: (Boolean) -> Unit,
     preciseMode: Boolean,
-    onTogglePrecise: (Boolean) -> Unit
+    onTogglePrecise: (Boolean) -> Unit,
+    advancedConfig: AdvancedConfig,
+    onOpenAdvanced: () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -500,13 +523,28 @@ private fun ForceCellularCard(
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        text = "自动扣除 TLS/TCP 协议开销并实时监测 UID 流量，使实测消耗更接近目标 KB（单次 HTTPS 下限约 8-9 KB）",
+                        text = "自动扣除 TLS/TCP 协议开销并实时监测 UID 流量（当前补偿 ${advancedConfig.minOverheadBytes} B · 系数 ${String.format(Locale.US, "%.3f", advancedConfig.protocolEfficiency)}）",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 Spacer(modifier = Modifier.width(8.dp))
                 Switch(checked = preciseMode, onCheckedChange = onTogglePrecise)
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedButton(
+                onClick = onOpenAdvanced,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Tune,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("高级控流参数设置")
             }
         }
     }
@@ -688,6 +726,127 @@ private fun RepoConfigDialog(
         },
         confirmButton = {
             Button(onClick = { onSave(ownerRepo, branch, baseUrl) }) {
+                Text("保存")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("取消")
+            }
+        }
+    )
+}
+
+@Composable
+private fun AdvancedSettingsDialog(
+    initialConfig: AdvancedConfig,
+    onDismiss: () -> Unit,
+    onSave: (AdvancedConfig) -> Unit
+) {
+    var minOverheadInput by remember { mutableStateOf(initialConfig.minOverheadBytes.toString()) }
+    var efficiencyInput by remember {
+        mutableStateOf(String.format(Locale.US, "%.3f", initialConfig.protocolEfficiency))
+    }
+    var cutoffMarginInput by remember { mutableStateOf(initialConfig.cutoffMarginBytes.toString()) }
+    var readBufferInput by remember { mutableStateOf(initialConfig.readBufferBytes.toString()) }
+    var timeoutInput by remember { mutableStateOf(initialConfig.timeoutSeconds.toString()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("高级设置 (控流参数)") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = "可微调精准控流模式的协议补偿与缓冲参数，超出合理范围会自动限制。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = minOverheadInput,
+                    onValueChange = { minOverheadInput = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("固定协议开销补偿 (Bytes, 0~50000)") },
+                    supportingText = { Text("默认 4500 B（用于扣除 TLS/HTTP 握手头）") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = efficiencyInput,
+                    onValueChange = { ch ->
+                        efficiencyInput = ch.filter { it.isDigit() || it == '.' }
+                    },
+                    label = { Text("传输效率系数 (0.500 ~ 1.000)") },
+                    supportingText = { Text("默认 0.955（越低则请求 Body 越小）") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = cutoffMarginInput,
+                    onValueChange = { cutoffMarginInput = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("截断提前余量 (Bytes, 0~16384)") },
+                    supportingText = { Text("默认 512 B（UID 流量接近目标时提前断开）") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = readBufferInput,
+                    onValueChange = { readBufferInput = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("读取缓冲区大小 (Bytes, 256~16384)") },
+                    supportingText = { Text("默认 1024 B（越小检测越频繁）") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = timeoutInput,
+                    onValueChange = { timeoutInput = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("网络超时时间 (秒, 5~60)") },
+                    supportingText = { Text("默认 15 秒") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedButton(
+                    onClick = {
+                        minOverheadInput = AdvancedConfig.DEFAULT_MIN_OVERHEAD_BYTES.toString()
+                        efficiencyInput = String.format(
+                            Locale.US,
+                            "%.3f",
+                            AdvancedConfig.DEFAULT_PROTOCOL_EFFICIENCY
+                        )
+                        cutoffMarginInput = AdvancedConfig.DEFAULT_CUTOFF_MARGIN_BYTES.toString()
+                        readBufferInput = AdvancedConfig.DEFAULT_READ_BUFFER_BYTES.toString()
+                        timeoutInput = AdvancedConfig.DEFAULT_TIMEOUT_SECONDS.toString()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("恢复默认参数")
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val config = AdvancedConfig(
+                        minOverheadBytes = minOverheadInput.toLongOrNull()
+                            ?: AdvancedConfig.DEFAULT_MIN_OVERHEAD_BYTES,
+                        protocolEfficiency = efficiencyInput.toDoubleOrNull()
+                            ?: AdvancedConfig.DEFAULT_PROTOCOL_EFFICIENCY,
+                        cutoffMarginBytes = cutoffMarginInput.toLongOrNull()
+                            ?: AdvancedConfig.DEFAULT_CUTOFF_MARGIN_BYTES,
+                        readBufferBytes = readBufferInput.toIntOrNull()
+                            ?: AdvancedConfig.DEFAULT_READ_BUFFER_BYTES,
+                        timeoutSeconds = timeoutInput.toIntOrNull()
+                            ?: AdvancedConfig.DEFAULT_TIMEOUT_SECONDS
+                    ).sanitized()
+                    onSave(config)
+                }
+            ) {
                 Text("保存")
             }
         },

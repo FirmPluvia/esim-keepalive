@@ -37,6 +37,42 @@ class TrafficStatsRepository(context: Context) {
             .apply()
     }
 
+    fun loadAdvancedConfig(): AdvancedConfig {
+        return AdvancedConfig(
+            minOverheadBytes = prefs.getLong(
+                KEY_ADV_MIN_OVERHEAD,
+                AdvancedConfig.DEFAULT_MIN_OVERHEAD_BYTES
+            ),
+            protocolEfficiency = prefs.getFloat(
+                KEY_ADV_EFFICIENCY,
+                AdvancedConfig.DEFAULT_PROTOCOL_EFFICIENCY.toFloat()
+            ).toDouble(),
+            cutoffMarginBytes = prefs.getLong(
+                KEY_ADV_CUTOFF_MARGIN,
+                AdvancedConfig.DEFAULT_CUTOFF_MARGIN_BYTES
+            ),
+            readBufferBytes = prefs.getInt(
+                KEY_ADV_READ_BUFFER,
+                AdvancedConfig.DEFAULT_READ_BUFFER_BYTES
+            ),
+            timeoutSeconds = prefs.getInt(
+                KEY_ADV_TIMEOUT_SEC,
+                AdvancedConfig.DEFAULT_TIMEOUT_SECONDS
+            )
+        ).sanitized()
+    }
+
+    fun saveAdvancedConfig(config: AdvancedConfig) {
+        val safe = config.sanitized()
+        prefs.edit()
+            .putLong(KEY_ADV_MIN_OVERHEAD, safe.minOverheadBytes)
+            .putFloat(KEY_ADV_EFFICIENCY, safe.protocolEfficiency.toFloat())
+            .putLong(KEY_ADV_CUTOFF_MARGIN, safe.cutoffMarginBytes)
+            .putInt(KEY_ADV_READ_BUFFER, safe.readBufferBytes)
+            .putInt(KEY_ADV_TIMEOUT_SEC, safe.timeoutSeconds)
+            .apply()
+    }
+
     fun isForceCellular(): Boolean = prefs.getBoolean(KEY_FORCE_CELLULAR, true)
 
     fun setForceCellular(force: Boolean) {
@@ -179,6 +215,12 @@ class TrafficStatsRepository(context: Context) {
         private const val KEY_FORCE_CELLULAR = "force_cellular"
         private const val KEY_PRECISE_TRAFFIC_MODE = "precise_traffic_mode"
         private const val KEY_SELECTED_TIER_KB = "selected_tier_kb"
+
+        private const val KEY_ADV_MIN_OVERHEAD = "adv_min_overhead"
+        private const val KEY_ADV_EFFICIENCY = "adv_efficiency"
+        private const val KEY_ADV_CUTOFF_MARGIN = "adv_cutoff_margin"
+        private const val KEY_ADV_READ_BUFFER = "adv_read_buffer"
+        private const val KEY_ADV_TIMEOUT_SEC = "adv_timeout_sec"
 
         private const val KEY_TOTAL_RX_BYTES = "total_rx_bytes"
         private const val KEY_TOTAL_TX_BYTES = "total_tx_bytes"

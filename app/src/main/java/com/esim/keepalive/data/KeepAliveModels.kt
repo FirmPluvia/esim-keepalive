@@ -100,15 +100,40 @@ object TrafficFormatter {
     }
 }
 
-object TrafficBudgetCalculator {
-    private const val MIN_OVERHEAD_BYTES = 4500L
-    private const val PROTOCOL_EFFICIENCY = 0.955
+data class AdvancedConfig(
+    val minOverheadBytes: Long = DEFAULT_MIN_OVERHEAD_BYTES,
+    val protocolEfficiency: Double = DEFAULT_PROTOCOL_EFFICIENCY,
+    val cutoffMarginBytes: Long = DEFAULT_CUTOFF_MARGIN_BYTES,
+    val readBufferBytes: Int = DEFAULT_READ_BUFFER_BYTES,
+    val timeoutSeconds: Int = DEFAULT_TIMEOUT_SECONDS
+) {
+    fun sanitized(): AdvancedConfig = AdvancedConfig(
+        minOverheadBytes = minOverheadBytes.coerceIn(0L, 50_000L),
+        protocolEfficiency = protocolEfficiency.coerceIn(0.50, 1.00),
+        cutoffMarginBytes = cutoffMarginBytes.coerceIn(0L, 16_384L),
+        readBufferBytes = readBufferBytes.coerceIn(256, 16_384),
+        timeoutSeconds = timeoutSeconds.coerceIn(5, 60)
+    )
 
-    fun estimateBodyBytesForTotalTraffic(targetTotalBytes: Long): Long {
-        if (targetTotalBytes <= MIN_OVERHEAD_BYTES + 500L) {
+    companion object {
+        const val DEFAULT_MIN_OVERHEAD_BYTES = 4500L
+        const val DEFAULT_PROTOCOL_EFFICIENCY = 0.955
+        const val DEFAULT_CUTOFF_MARGIN_BYTES = 512L
+        const val DEFAULT_READ_BUFFER_BYTES = 1024
+        const val DEFAULT_TIMEOUT_SECONDS = 15
+    }
+}
+
+object TrafficBudgetCalculator {
+    fun estimateBodyBytesForTotalTraffic(
+        targetTotalBytes: Long,
+        config: AdvancedConfig = AdvancedConfig()
+    ): Long {
+        val safe = config.sanitized()
+        if (targetTotalBytes <= safe.minOverheadBytes + 500L) {
             return 1L
         }
-        return ((targetTotalBytes - MIN_OVERHEAD_BYTES) * PROTOCOL_EFFICIENCY)
+        return ((targetTotalBytes - safe.minOverheadBytes) * safe.protocolEfficiency)
             .toLong()
             .coerceAtLeast(1L)
     }

@@ -3,6 +3,7 @@ package com.esim.keepalive.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.esim.keepalive.data.AdvancedConfig
 import com.esim.keepalive.data.KeepAliveRecord
 import com.esim.keepalive.data.NetworkType
 import com.esim.keepalive.data.RepoConfig
@@ -23,6 +24,7 @@ data class KeepAliveUiState(
     val forceCellular: Boolean = true,
     val preciseMode: Boolean = true,
     val repoConfig: RepoConfig = RepoConfig(),
+    val advancedConfig: AdvancedConfig = AdvancedConfig(),
     val currentNetwork: NetworkType = NetworkType.NONE,
     val summary: TrafficSummary = TrafficSummary(),
     val history: List<KeepAliveRecord> = emptyList(),
@@ -57,6 +59,7 @@ class KeepAliveViewModel(application: Application) : AndroidViewModel(applicatio
                 forceCellular = repository.isForceCellular(),
                 preciseMode = repository.isPreciseTrafficMode(),
                 repoConfig = repository.loadRepoConfig(),
+                advancedConfig = repository.loadAdvancedConfig(),
                 currentNetwork = cellularHelper.getCurrentNetworkType(),
                 summary = repository.getSummary(),
                 history = repository.loadHistory()
@@ -126,6 +129,18 @@ class KeepAliveViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun updateAdvancedConfig(config: AdvancedConfig) {
+        val safe = config.sanitized()
+        repository.saveAdvancedConfig(safe)
+        _uiState.update {
+            it.copy(
+                advancedConfig = safe,
+                statusMessage = "高级控流参数已保存",
+                lastRunSuccess = true
+            )
+        }
+    }
+
     fun startKeepAlive() {
         val state = _uiState.value
         if (state.isDownloading) return
@@ -162,7 +177,8 @@ class KeepAliveViewModel(application: Application) : AndroidViewModel(applicatio
                 config = state.repoConfig,
                 targetKb = targetKb,
                 forceCellular = state.forceCellular,
-                preciseMode = state.preciseMode
+                preciseMode = state.preciseMode,
+                advancedConfig = state.advancedConfig
             ) { downloaded, _ ->
                 _uiState.update { it.copy(progressBytes = downloaded) }
             }

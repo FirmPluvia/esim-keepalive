@@ -1,5 +1,6 @@
 package com.esim.keepalive
 
+import com.esim.keepalive.data.AdvancedConfig
 import com.esim.keepalive.data.RepoConfig
 import com.esim.keepalive.data.TrafficBudgetCalculator
 import com.esim.keepalive.data.TrafficFormatter
@@ -61,5 +62,27 @@ class KeepAliveModelsTest {
         assertTrue(tenKbBody in 5000L..6000L)
         val hundredKbBody = TrafficBudgetCalculator.estimateBodyBytesForTotalTraffic(100 * 1024L)
         assertTrue(hundredKbBody in 92_000L..95_000L)
+    }
+
+    @Test
+    fun `advanced config sanitizes bounds and applies to budget`() {
+        val clamped = AdvancedConfig(
+            minOverheadBytes = -100L,
+            protocolEfficiency = 1.5,
+            cutoffMarginBytes = 999_999L,
+            readBufferBytes = 10,
+            timeoutSeconds = 200
+        ).sanitized()
+        assertEquals(0L, clamped.minOverheadBytes)
+        assertEquals(1.0, clamped.protocolEfficiency, 0.0001)
+        assertEquals(16_384L, clamped.cutoffMarginBytes)
+        assertEquals(256, clamped.readBufferBytes)
+        assertEquals(60, clamped.timeoutSeconds)
+
+        val customBody = TrafficBudgetCalculator.estimateBodyBytesForTotalTraffic(
+            100 * 1024L,
+            AdvancedConfig(minOverheadBytes = 2400L, protocolEfficiency = 0.90)
+        )
+        assertEquals(90_000L, customBody)
     }
 }
